@@ -768,15 +768,28 @@ const pidEntry = {
                 {
                     timeline: [
                         // Welcome 1 — only shown if _currentSlide === 'welcome1'
+                        // Only 'd' advances; every other key (incl. space) is ignored
                         {
                             type: jsPsychHtmlKeyboardResponse,
                             stimulus: function() { return '<img src="' + IMG + 'welcome1.png" class="fullscreen-img">'; },
-                            choices: ['d'],
+                            choices: [],
                             data: function() { return { phase: 'welcome1', participant_id: participant_id }; },
                             on_load: function() {
                                 if (window._currentSlide !== 'welcome1') {
                                     jsPsych.finishTrial({ skipped: true });
+                                    return;
                                 }
+                                const keyHandler = function(e) {
+                                    // Block every key from reaching jsPsych
+                                    e.preventDefault();
+                                    e.stopImmediatePropagation();
+                                    // Only 'd' (or 'D') advances
+                                    if (e.key === 'd' || e.key === 'D') {
+                                        window.removeEventListener('keydown', keyHandler, true);
+                                        jsPsych.finishTrial({ response: 'd' });
+                                    }
+                                };
+                                window.addEventListener('keydown', keyHandler, true);
                             },
                             on_finish: function(data) {
                                 if (data.skipped) return;

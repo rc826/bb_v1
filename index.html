@@ -462,51 +462,56 @@ function createScaleComprehensionGate(highLabel, lowLabel, parentPhase) {
                   '</div>',
         choices: [],
         data: { phase: 'scale_comprehension', parent_phase: parentPhase },
+        
         on_load: function() {
-            const fbEl = document.getElementById('gate_feedback');
-            let locked = false;
-            const startTime = performance.now();
+    const fbEl = document.getElementById('gate_feedback');
+    let locked = false;
+    const startTime = performance.now();
 
-            function handleKey(k) {
-                if (locked) return;
-                locked = true;
+    function handleKey(k) {
+        if (locked) return;
+        locked = true;
 
-                const idx = parseInt(k, 10) - 1;
-                const isCorrect = options[idx].correct === 1;
+        const idx = parseInt(k, 10) - 1;
+        const isCorrect = options[idx].correct === 1;
 
-                if (fbEl) {
-                    fbEl.style.color = isCorrect ? 'green' : 'red';
-                    fbEl.textContent = isCorrect
-                        ? 'Correct!'
-                        : 'Incorrect. Please re-read this scale and try again.';
-                }
-
-                const pauseMs = isCorrect ? 800 : 1500;
-                const rt = Math.round(performance.now() - startTime);
-
-                window.removeEventListener('keydown', keyHandler, true);
-
-                setTimeout(function() {
-                    jsPsych.finishTrial({
-                        response: k,
-                        is_correct: isCorrect ? 1 : 0,
-                        rt: rt,
-                        phase: 'scale_comprehension',
-                        parent_phase: parentPhase
-                    });
-                }, pauseMs);
-            }
-
-            const keyHandler = function(e) {
-                if (['1', '2', '3'].indexOf(e.key) > -1) {
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
-                    handleKey(e.key);
-                }
-            };
-
-            window.addEventListener('keydown', keyHandler, true);
+        if (fbEl) {
+            fbEl.style.color = isCorrect ? 'green' : 'red';
+            fbEl.textContent = isCorrect
+                ? 'Correct!'
+                : 'Incorrect. Please re-read this scale and try again.';
         }
+
+        const pauseMs = isCorrect ? 800 : 1500;
+        const rt = Math.round(performance.now() - startTime);
+
+        // Keep listener attached during feedback so ALL keys are swallowed.
+        // Remove only when we're about to finish the trial.
+        setTimeout(function() {
+            window.removeEventListener('keydown', keyHandler, true);
+            jsPsych.finishTrial({
+                response: k,
+                is_correct: isCorrect ? 1 : 0,
+                rt: rt,
+                phase: 'scale_comprehension',
+                parent_phase: parentPhase
+            });
+        }, pauseMs);
+    }
+
+    const keyHandler = function(e) {
+        // Swallow EVERY key — SPACE, a, d, Enter, arrows, everything.
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (locked) return;                       // ignore all keys after first accepted one
+        if (['1', '2', '3'].indexOf(e.key) > -1) {
+            handleKey(e.key);
+        }
+        // anything else (SPACE included): swallowed, no action
+    };
+
+    window.addEventListener('keydown', keyHandler, true);
+}
     };
 }
 
@@ -647,7 +652,7 @@ function createComprehensionTrial(qIndex) {
                     '<div id="comp_feedback" style="font-size: 3.6vh; margin-top: 9vh; min-height: 4.2vh; line-height: 1.2;"></div>' +
                     '<div style="font-size: 3.6vh; margin-top: 5.5vh; line-height: 1.2;">Press [1], [2], or [3] to choose your answer</div>' +
                   '</div>',
-        choices: [],
+        choices: [],   // ← disable jsPsych's own key handling entirely
         data: function() {
             return { phase: 'comprehension', question_index: qIndex };
         },
@@ -657,7 +662,7 @@ function createComprehensionTrial(qIndex) {
             let locked = false;
 
             function handleKey(k) {
-                if (locked) return;
+                if (locked) return;         // ignore subsequent presses
                 locked = true;
 
                 const chosen = parseInt(k, 10) - 1;
@@ -688,10 +693,15 @@ function createComprehensionTrial(qIndex) {
             }
 
             const keyHandler = function(e) {
+                // Accept only 1/2/3 — block SPACE and every other key
                 if (['1', '2', '3'].indexOf(e.key) > -1) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     handleKey(e.key);
+                } else if (e.key === ' ') {
+                    // explicitly block SPACE so it can never finish the trial
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
                 }
             };
 

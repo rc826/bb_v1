@@ -710,19 +710,41 @@ const pidEntry = {
               '<p><input type="text" id="pid_input" maxlength="3" ' +
               'style="font-size: 40px; text-align: center; width: 140px; letter-spacing: 8px;" ' +
               'placeholder="001" autocomplete="off"></p>' +
-              '<p style="font-size: 22px; color: #666; margin-top: 30px;">Press [SPACEBAR] to continue</p>' +
+              '<p id="pid_hint" style="font-size: 22px; color: #666; margin-top: 30px;">' +
+              'Enter 3 digits, then press [SPACEBAR] to continue</p>' +
               '</div>',
-    choices: [' '],
+    choices: [],
     on_load: function() {
         const input = document.getElementById('pid_input');
-        if (input) {
-            input.focus();
-            window._pid_raw = input.value || '';
-            input.addEventListener('input', function() { window._pid_raw = input.value; });
-            input.addEventListener('keydown', function(e) {
-                if (e.key === ' ') window._pid_raw = input.value;
-            });
-        }
+        const hint = document.getElementById('pid_hint');
+        if (!input) return;
+
+        input.focus();
+        window._pid_raw = '';
+
+        input.addEventListener('input', function() {
+            input.value = input.value.replace(/[^0-9]/g, '').slice(0, 3);
+            window._pid_raw = input.value;
+            if (hint) {
+                hint.textContent = (input.value.length === 3)
+                    ? 'Press [SPACEBAR] to continue'
+                    : 'Enter 3 digits, then press [SPACEBAR] to continue';
+                hint.style.color = (input.value.length === 3) ? '#333' : '#666';
+            }
+        });
+
+        const keyHandler = function(e) {
+            if (e.key === ' ') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (input.value.length === 3 && /^\d{3}$/.test(input.value)) {
+                    window._pid_raw = input.value;
+                    window.removeEventListener('keydown', keyHandler, true);
+                    jsPsych.finishTrial();
+                }
+            }
+        };
+        window.addEventListener('keydown', keyHandler, true);
     },
     on_finish: function(data) {
         let raw = (window._pid_raw || '').trim();
@@ -739,13 +761,10 @@ const pidEntry = {
 
         // --------------------------------------------------------
         // Outer loop: navigation + comprehension, repeated until
-        // all 3 comprehension answers are correct.
+        // all 4 comprehension answers are correct.
         // --------------------------------------------------------
         rest.push({
             timeline: [
-                // ---- Navigation: 3 slides, loop until Instruction 3 exits with 'space' ----
-                // Each slide runs only if it's the current slide; otherwise it finishes
-                // immediately via on_load (a 0-ms auto-skip).
                 {
                     timeline: [
                         // Welcome 1 — only shown if _currentSlide === 'welcome1'
